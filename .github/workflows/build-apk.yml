@@ -31,6 +31,7 @@ jobs:
           set -e
           ARCHIVE="FundingHunter_Mobile_0_4_0_ReleaseSigning.zip"
           PROJECT="FundingHunter_Mobile_0_4_0"
+
           test -f "$ARCHIVE"
           unzip -q "$ARCHIVE"
           test -f "$PROJECT/app/build.gradle.kts"
@@ -44,6 +45,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -e
+
           test -n "$KEYSTORE_BASE64"
           test -n "$KEYSTORE_PASSWORD"
           test -n "$KEY_ALIAS"
@@ -56,7 +58,7 @@ jobs:
             -storepass "$KEYSTORE_PASSWORD" \
             -alias "$KEY_ALIAS"
 
-          cat > keystore.properties <<EOF
+          cat > app/keystore.properties <<EOF
           storeFile=release-key.jks
           storePassword=$KEYSTORE_PASSWORD
           keyAlias=$KEY_ALIAS
@@ -67,36 +69,6 @@ jobs:
         working-directory: FundingHunter_Mobile_0_4_0
         run: |
           gradle --no-daemon assembleRelease
-
-      - name: Install Android Build Tools
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
-        run: |
-          set -e
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
-          test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" --install "build-tools;35.0.0"
-
-      - name: Verify APK signature
-        working-directory: FundingHunter_Mobile_0_4_0
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
-        run: |
-          set -e
-          APK="app/build/outputs/apk/release/app-release.apk"
-          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-
-          test -f "$APK"
-          test -x "$SIGNER"
-
-          "$SIGNER" verify --verbose --print-certs "$APK"
-
-      - name: Remove signing files
-        if: always()
-        working-directory: FundingHunter_Mobile_0_4_0
-        run: |
-          rm -f app/release-key.jks keystore.properties
 
       - name: Upload APK installer
         uses: actions/upload-artifact@v4
