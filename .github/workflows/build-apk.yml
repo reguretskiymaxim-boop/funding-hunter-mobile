@@ -40,11 +40,15 @@ jobs:
           grep -F 'versionName = "0.5.0"' "$PROJECT/app/build.gradle.kts"
           test -f "$PROJECT/tests/run-tests.sh"
           printf 'FH_PROJECT=%s\n' "$PROJECT" >> "$GITHUB_ENV"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
       - name: Check Android SDK
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          command -v sdkmanager
+          sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
+          yes | sdkmanager --licenses >/dev/null || true
       - name: Download pinned JSON test dependency
         shell: bash
         run: |
