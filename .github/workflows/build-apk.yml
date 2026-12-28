@@ -28,10 +28,10 @@ jobs:
 
       - name: Extract Android project
         run: |
+          set -e
           test -f FundingHunter_Mobile_0_4_0_ReleaseSigning.zip
           unzip -q FundingHunter_Mobile_0_4_0_ReleaseSigning.zip
           test -f FundingHunter_Mobile_0_4_0/app/build.gradle.kts
-          sed -i 's/MOBILE 0\.3\.0/MOBILE 0.4.0/' FundingHunter_Mobile_0_4_0/app/src/main/java/com/fundinghunter/mobile/MainActivity.kt
 
       - name: Prepare signing key
         working-directory: FundingHunter_Mobile_0_4_0
@@ -41,13 +41,19 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          set -e
           test -n "$KEYSTORE_BASE64"
           test -n "$KEYSTORE_PASSWORD"
           test -n "$KEY_ALIAS"
           test -n "$KEY_PASSWORD"
+
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
-          keytool -list -keystore app/release-key.jks \
-            -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS"
+
+          keytool -list \
+            -keystore app/release-key.jks \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -alias "$KEY_ALIAS"
+
           cat > keystore.properties <<EOF
           storeFile=release-key.jks
           storePassword=$KEYSTORE_PASSWORD
@@ -59,10 +65,19 @@ jobs:
         working-directory: FundingHunter_Mobile_0_4_0
         run: gradle --no-daemon assembleRelease
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android Build Tools
+        run: sdkmanager --install "build-tools;35.0.0"
+
       - name: Verify APK signature
         working-directory: FundingHunter_Mobile_0_4_0
         run: |
-          apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
+          set -e
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Remove signing files
         if: always()
@@ -76,3 +91,4 @@ jobs:
           name: FundingHunter-Mobile-0.4.0-release
           path: FundingHunter_Mobile_0_4_0/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          retention-days: 14
