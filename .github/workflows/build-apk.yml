@@ -15,11 +15,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract Android project
-        run: |
-          unzip -o FundingHunter_Mobile_0_3_0_PhoneBuild.zip
-          test -f FundingHunter_Mobile_0_3_0/app/build.gradle.kts
-
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -31,13 +26,53 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
-        working-directory: FundingHunter_Mobile_0_3_0
-        run: gradle --no-daemon assembleDebug
+      - name: Extract Android project
+        run: |
+          test -f FundingHunter_Mobile_0_4_0_ReleaseSigning.zip
+          unzip -q FundingHunter_Mobile_0_4_0_ReleaseSigning.zip
+          test -f FundingHunter_Mobile_0_4_0/app/build.gradle.kts
+          sed -i 's/MOBILE 0\.3\.0/MOBILE 0.4.0/' FundingHunter_Mobile_0_4_0/app/src/main/java/com/fundinghunter/mobile/MainActivity.kt
 
-      - name: Upload APK
+      - name: Prepare signing key
+        working-directory: FundingHunter_Mobile_0_4_0
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/release-key.jks
+          keytool -list -keystore app/release-key.jks \
+            -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS"
+          cat > keystore.properties <<EOF
+          storeFile=release-key.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Build signed APK
+        working-directory: FundingHunter_Mobile_0_4_0
+        run: gradle --no-daemon assembleRelease
+
+      - name: Verify APK signature
+        working-directory: FundingHunter_Mobile_0_4_0
+        run: |
+          apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
+
+      - name: Remove signing files
+        if: always()
+        working-directory: FundingHunter_Mobile_0_4_0
+        run: |
+          rm -f app/release-key.jks keystore.properties
+
+      - name: Upload APK installer
         uses: actions/upload-artifact@v4
         with:
-          name: FundingHunter-Mobile-0.3.0
-          path: FundingHunter_Mobile_0_3_0/app/build/outputs/apk/debug/app-debug.apk
+          name: FundingHunter-Mobile-0.4.0-release
+          path: FundingHunter_Mobile_0_4_0/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
