@@ -29,9 +29,11 @@ jobs:
       - name: Extract Android project
         run: |
           set -e
-          test -f FundingHunter_Mobile_0_4_0_ReleaseSigning.zip
-          unzip -q FundingHunter_Mobile_0_4_0_ReleaseSigning.zip
-          test -f FundingHunter_Mobile_0_4_0/app/build.gradle.kts
+          ARCHIVE="FundingHunter_Mobile_0_4_0_ReleaseSigning.zip"
+          PROJECT="FundingHunter_Mobile_0_4_0"
+          test -f "$ARCHIVE"
+          unzip -q "$ARCHIVE"
+          test -f "$PROJECT/app/build.gradle.kts"
 
       - name: Prepare signing key
         working-directory: FundingHunter_Mobile_0_4_0
@@ -63,21 +65,32 @@ jobs:
 
       - name: Build signed APK
         working-directory: FundingHunter_Mobile_0_4_0
-        run: gradle --no-daemon assembleRelease
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        run: |
+          gradle --no-daemon assembleRelease
 
       - name: Install Android Build Tools
-        run: sdkmanager --install "build-tools;35.0.0"
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        run: |
+          set -e
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "build-tools;35.0.0"
 
       - name: Verify APK signature
         working-directory: FundingHunter_Mobile_0_4_0
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           set -e
           APK="app/build/outputs/apk/release/app-release.apk"
+          SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+
           test -f "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          test -x "$SIGNER"
+
+          "$SIGNER" verify --verbose --print-certs "$APK"
 
       - name: Remove signing files
         if: always()
